@@ -1,0 +1,192 @@
+---
+title: "Statistical Analysis and Modeling of IMDb Top 1000 Rated Movies"
+author: "Ouassim Benyezzar"
+output:
+  html_document:
+    df_print: paged
+  pdf_document:
+    latex_engine: xelatex
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(ggplot2)
+library(dplyr)
+```
+
+## Business problem
+
+In the movie business, you never know what will work. In order for you to invest in new movies, what sort of factors are associated with a better audience rating? By consulting the IMDb Top 1000 dataset, patterns for ratings surface. This can help a studio to determine not only what type of films to support, but also which areas may or may not matter as much. Which begs the following question:
+
+What kinds of movies typically garner high IMDb scores?
+
+Are family movies more successful than adult rated ones?
+
+Are newer films poorer rated than the old classic ones?
+
+Is the runtime in any way related to their audience ratings?
+
+Do the number of votes affect (or is affected by) the IMDb score?
+
+In this project, we use the IMDb Top 1000 dataset to explore what makes people watch and rate movies. Evidently, we would like to derive actionable insights for movie production and financing from these through data cleaning, exploratory analysis as well as statistical hypothesis testing.
+
+## Hypotheses
+
+I formulated a null hypothesis (H₀) and alternative hypothesis (H₁) for each research question.
+
+For the genre question:
+H₀: The average IMDb ratings across genres do not differ
+H₁: The average IMDb ratings across genres do differ
+
+For the certificate question:
+H₀: The mean rating of IMDb family friendly movies = the mean rating of IMDb adult movies
+H₁: The mean rating of IMDb family friendly movies ≠ the mean rating of IMDb adult movies
+
+For the release year question:
+H₀: There is no correlation between release year and IMDb rating
+H₁: Year of release has an association with IMDb rating
+
+## Data Preparation
+
+```{r}
+imdb <- read.csv("/Users/wassim/Documents/Applied Statistical Modeling/imdb-analysis/data/imdb_top_1000.csv", stringsAsFactors = FALSE)
+
+
+# make column names easier to work with
+names(imdb) <- make.names(names(imdb))
+
+# clean Gross column
+imdb$Gross <- gsub("[\\$,]", "", imdb$Gross)
+imdb$Gross <- as.numeric(imdb$Gross)
+
+# convert Runtime to numeric
+imdb$Runtime <- gsub(" min", "", imdb$Runtime)
+imdb$Runtime <- as.numeric(imdb$Runtime)
+
+# fix Released_Year to be numeric
+imdb$Released_Year <- as.numeric(gsub("[^0-9]", "", imdb$Released_Year))
+
+# check missing values
+colSums(is.na(imdb))
+```
+
+As we can see, the dataset has 1000 entries. Few variables such as Meta score and Gross have some missing values, but most of the data is clean for use.
+
+## Descriptive Statistics
+
+After some cleaning, the data set consisted of 1000 movies and 16 variables. The average IMDb rating was about of 7.9. Most films scored between a 7.6 and 9.3. The votes also varied widely from the low 20,000s to well into the millions proving that some films are much more popular among audiences than others.
+
+The average running time was a little over two hours, although there were films considerably shorter (under 90 minutes) or longer than 200 minutes.
+
+The most popular main genre category amongst these films was drama closely followed by crime and action. Certifications showed that PG13 and R were the most dominant, with G and TV ratings being used much less.
+
+The vast majority of films did have a metascore, but not all. There was a mean meta score of around 78, not counting those which did not have this score. Gross revenue also had a lot of missing values, so there’s not much to say about the data folder box office performance in this dataset.
+
+Besides these summary figures, the distribution of certain variables is worth noting. For instance, the distribution of votes is extremely skewed. Although a few films like The Shawshank Redemption and The Dark Knight racked up millions of votes, many others in the set received under 100,000. This illustrates that popularity varies widely even among the top rated movies. Large gross revenue followed similarly, as a small number of blockbuster films grossed hundreds of millions, while many other films performed significantly less well.
+
+The runtime variable was altered as well. Most of them clumped around the 120-150 minute mark, though there were noticeable outliers on either side. Some of the shorter films ran under 90 minutes; some of the epics clocked in at over 200. This demonstrates that while the “average” film is a standard two hours or so, there remains quite a bit of diversity in what people are willing to accept as a feature.
+
+The preceding descriptive statistics along with the visualizations show a well organized patch of data. The distribution of IMDb ratings was form and histogram showed most scores were in the small but favorable high-end while scatterplot for votes versus rating revealed that higher popularity (in terms of votes) did not necessarily mean a better score. Taken together, these results were set up for the hypothesis tests since they lead us to understand where there are differences (and which not).
+
+## Basic Exploration
+
+```{r}
+# structure of the dataset
+str(imdb)
+
+# summary of important numeric variables
+summary(select(imdb, IMDB_Rating, Meta_score, No_of_Votes))
+```
+
+When examining the structure of the data set, I realized that it has 1000 movies and each is rated using 16 different ratings. Some of them are numerical, such as IMDb rating, runtime, number of votes, metascore and gross. Others are categorical such as certificate, genre, director and the names of lead actors.
+
+A brief summary of the numerical variables revealed that ratings vary between 7.6 to 9.3, which is logical as this data set should all be top movies. The metascore contained more outliers, ranging from 28 to a clean 100. The votes were also disproportionately distributed, a few films receiving in the millions while most received less than a hundred thousand.
+
+This first check was helpful because it allowed me to get an initial sense of the distribution and balance of the data. It also taught me that there are some missing values on some columns, such as metascore or gross. Though that did not end the analysis, it was a consideration to bear in mind for subsequent steps.
+
+## Visualizations
+
+```{r}
+# distribution of ratings
+ggplot(imdb, aes(x = IMDB_Rating)) +
+  geom_histogram(binwidth = 0.2, fill = "steelblue", color = "white") +
+  labs(title = "Distribution of IMDb Ratings")
+```
+
+```{r}
+# scatterplot of votes vs rating
+ggplot(imdb, aes(x = No_of_Votes, y = IMDB_Rating)) +
+  geom_point(alpha = 0.5) +
+  labs(title = "Votes vs IMDb Rating")
+```
+
+```{r}
+# ratings over time
+ggplot(imdb, aes(x = Released_Year, y = IMDB_Rating)) +
+  geom_point(alpha = 0.4) +
+  geom_smooth(method = "loess", se = FALSE, color = "red") +
+  labs(title = "Ratings over Time")
+```
+
+The ratings are positively biased because it only contains top ranked movies. Ratings for more recent movies also show a slight downward trend.
+
+## Model assumptions
+
+Before carrying out the statistical tests, I examined a few of the principle assumptions. For the ANOVA I considered residuals spread and applied Levene’s equality of variances test. Results were a little bit varied, not too much variability so I thought ANOVA was still ok.
+
+For the t-test between family and adult movies I examined rating distribution with a QQ plot. Data was not perfectly normal, but close enough to run t-test as an approximation.
+
+For the year of release regression I examined residuals against predicted values and also a QQ plot. Residuals were approximately centralized and spread equally, but not ideal. Notice that this means the linear model can still provide us with a valuable summary of the relationship.
+
+Residual plots and QQ plots indicated to be approximately normal, though not exactly. So these checks provided me some assurance to proceed with the selected tests. Although the assumptions were not met entirely, they were close enough to view the results as useful summaries rather than absolute truths.
+
+# Hypothesis 1: Genre and Ratings
+
+```{r}
+imdb$MainGenre <- sapply(strsplit(imdb$Genre, ","), `[`, 1)
+anova_model <- aov(IMDB_Rating ~ MainGenre, data = imdb)
+summary(anova_model)
+```
+
+The p-value from ANOVA was around 0.057. This is a smidge above the typical cutoff of 0.05, so we don't have strong evidence that average ratings are different across main genres. What this is ultimately saying though, is that there is little evidence of a difference between genres with relation to IMDb scores. From a business perspective, this means that genre alone is not a good way to predict high ratings.
+
+# Hypothesis 2: Certificate (Family vs Adult)
+
+```{r}
+imdb$CertGroup <- ifelse(imdb$Certificate %in% c("U", "UA", "PG", "PG-13", "G"), "Family", "Adult")
+t.test(IMDB_Rating ~ CertGroup, data = imdb)
+```
+
+Family movies (7.95) and adult (also 7.95). At a p-value equal 0.9464, there is no evidence of a difference between the two groups. This indicates that simply the fact a movie is advertised as appropriate for families or not does not seem to influence its score on IMDb in this dataset. Others among investors or producers may wish to emphasize other dimensions beyond certification.
+
+# Hypothesis 3: Release Year and Ratings
+
+```{r}
+cor.test(imdb$Released_Year, imdb$IMDB_Rating, use = "complete.obs")
+lm_model <- lm(IMDB_Rating ~ Released_Year, data = imdb)
+summary(lm_model)
+```
+
+The relationship between release year and ratings was only -0.13, small but negative. The regression demonstrated the trend that recent movies score slightly lower, but this effect is not very prominent. It is a small correlation, but it is statistically significant. This interpretation is that in general, new movies are indeed rated slightly lower, but the effect is weak. For deciding, that pose might be an interesting trend rather than a real predictor.
+
+## Conclusion
+
+In general, the dataset makes it clear that IMDb Top 1000 movies can have very high ratings between about 7.6 and 9.3 on average. We would expect this as we only have top ranked movies. The statistics tests indicated that genres don’t rate very differently, nor does the certificate (family vs adult) have significant impact on average ratings. There was also a marginal (but statistically significant) decline with release year, for example that subsequent movies tend to score downward slightly less than decades-old classics (although effect size was modest).
+
+These results demonstrate that in this dataset, standard factors such as genre or certification do not explain why a movie is successful. It could also be other reasons such as acting, directing, or overall production. However, it may also be the case that sentimental memories of audiences and time itself allow older movies to enjoy stronger profiles—something newer films simply haven’t yet had the opportunity to build.
+
+On the educational side, this project allowed me to develop my skills through all stages of a workflow: cleaning and wrangling raw data, summarizing descriptive statistics, building visualizations, and performing statistical tests such as ANOVA, t tests and linear regression. It also provided me with practice in checking model assumptions and making sense of results in a manner that surfaces back to real world business questions.
+
+## Business Implications
+
+According to the results, genre and rating certificate have little effect on IMDb ratings in Top 1000 films. In simpler language, production companies likely shouldn’t lean on genre or certification alone when deciding how to invest. What this research suggests instead, is that factors such as good storytelling and direction along with high quality production value are perhaps the true workhorses when it comes to maintaining consistently high ratings across categories.
+
+There’s also that slight negative trend with films as they get newer, so new releases generally have slightly lower ratings (on average) when compared up against “classics.” This could be a case of nostalgia bias or just that it takes a while for any film to become properly recognized as great. For production companies, this also means that contemporary releases may require more aggressive marketing tactics and waiting to build an audience as well as building a reputation.
+
+Of course, there are some obvious caveats here. The dataset includes only the top 1000 movies in IMDb, so we can’t consider it to be truly representative of all theatrical releases. There’s also patchy data in terms of gross revenue and meta scores, so it's hard to tell what a film actually makes or its critical reception. And beyond that, the line between some movies with TV entries is way too blurry to help keep this all straight.
+
+For future work, it would be interesting to consider broadening the dataset so that we can include all IMDb films, not just a highly exclusive top thousand. Box office performance, streaming numbers and critic reviews would all flesh out a proper analysis of what goes into high ratings. A comparison of roles for directors, stars and professional guild awards that were not a focus in the present study could also be beneficial.
+
+
+
